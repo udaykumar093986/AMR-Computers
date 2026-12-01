@@ -22,11 +22,8 @@ import {
   Eye,
   EyeOff,
   Upload,
-  Download,
-  ExternalLink
+  Download
 } from 'lucide-react';
-
-const ADMIN_APP_URL = `${import.meta.env.BASE_URL}admin/`;
 
 const isRunningInstalled = () =>
   typeof window !== 'undefined' &&
@@ -404,18 +401,6 @@ export const AdminModal = ({ standalone = false }) => {
                 <Download className="w-3.5 h-3.5" />
                 <span>Install App</span>
               </button>
-            )}
-            {!standalone && (
-              <a
-                href={ADMIN_APP_URL}
-                target="_blank"
-                rel="noopener"
-                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-300 hover:text-white border border-slate-800 text-xs flex items-center gap-1.5 transition-colors"
-                title="Open the installable AMR Admin app"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Admin App</span>
-              </a>
             )}
             {isAdminAuthenticated && (
               <button
