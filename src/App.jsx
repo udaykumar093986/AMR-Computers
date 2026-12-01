@@ -8,10 +8,8 @@ import { ContactSection } from './components/ContactSection';
 import { AboutPage } from './components/AboutPage';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
-import { AdminModal } from './components/AdminModal';
 import { ToastNotification } from './components/ToastNotification';
 import { useCart } from './context/useCart';
-import { useProducts } from './context/useProducts';
 
 const getPageFromHash = () => {
   const route = window.location.hash.replace('#', '').split('?')[0];
@@ -24,7 +22,6 @@ export function AppContent() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [page, setPage] = useState(getPageFromHash);
   const { isCartOpen, closeCart, isCheckoutOpen, closeCheckout } = useCart();
-  const { isAdminOpen, closeAdmin } = useProducts();
 
   useEffect(() => {
     const handleRouteChange = () => {
@@ -39,7 +36,6 @@ export function AppContent() {
   backStateRef.current = {
     isCheckoutOpen, closeCheckout,
     isCartOpen, closeCart,
-    isAdminOpen, closeAdmin,
     page
   };
 
@@ -59,8 +55,6 @@ export function AppContent() {
         current.closeCheckout();
       } else if (current.isCartOpen) {
         current.closeCart();
-      } else if (current.isAdminOpen) {
-        current.closeAdmin();
       } else if (current.page !== 'products') {
         // Let normal browser history return from About, Contact, or Repair to
         // the page the visitor came from. Forcing #products here can hijack
@@ -106,7 +100,6 @@ export function AppContent() {
       </main>
       <CartDrawer />
       <CheckoutModal />
-      <AdminModal />
     </div>
   );
 }

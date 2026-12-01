@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from '../context/useCart';
-import { useProducts } from '../context/useProducts';
 import { STORE_INFO } from '../data/storeInfo';
 import {
   ShoppingCart,
@@ -10,12 +9,10 @@ import {
   MessageSquare,
   Cpu,
   Search,
-  Sliders
 } from 'lucide-react';
 
 export const Navbar = ({ onToggleSearch }) => {
   const { cartCount, openCart } = useCart();
-  const { openAdmin } = useProducts();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -77,7 +74,7 @@ export const Navbar = ({ onToggleSearch }) => {
               ))}
             </div>
 
-            {/* Actions: WhatsApp, Admin, Search beside Cart */}
+            {/* Actions: WhatsApp, Search beside Cart */}
             <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-3">
               {/* WhatsApp direct chat button */}
               <a
@@ -92,16 +89,6 @@ export const Navbar = ({ onToggleSearch }) => {
                 <MessageSquare className="w-3.5 h-3.5" />
                 <span>WhatsApp</span>
               </a>
-
-              {/* Admin Portal Button */}
-              <button
-                onClick={openAdmin}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-cyan-950/70 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500 hover:text-slate-950 transition-all"
-                title="Open AMR Store Admin Control Panel"
-              >
-                <Sliders className="w-3.5 h-3.5" />
-                <span>Admin</span>
-              </button>
 
               {/* Search icon opens the catalog search field below its heading */}
               <button
@@ -157,15 +144,6 @@ export const Navbar = ({ onToggleSearch }) => {
             </div>
 
             <div className="pt-2 flex flex-col gap-2">
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  openAdmin();
-                }}
-                className="w-full py-2.5 rounded-xl text-center text-sm font-semibold bg-cyan-950/80 text-cyan-400 border border-cyan-500/30 flex items-center justify-center gap-2"
-              >
-                <Sliders className="w-4 h-4" /> Store Admin Control Panel
-              </button>
               <a
                 href={`https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
                   'Hello AMR Computers, I have an inquiry regarding a PC build or repair service'
