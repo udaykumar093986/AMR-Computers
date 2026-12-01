@@ -21,10 +21,62 @@ import {
   LogOut,
   Eye,
   EyeOff,
-  Upload
+  Upload,
+  Download,
+  ExternalLink
 } from 'lucide-react';
 
-export const AdminModal = () => {
+const ADMIN_APP_URL = `${import.meta.env.BASE_URL}admin/`;
+
+const isRunningInstalled = () =>
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.matchMedia?.('(display-mode: window-controls-overlay)').matches ||
+    window.navigator.standalone === true);
+
+const isIosDevice = () =>
+  typeof navigator !== 'undefined' &&
+  (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+// Captures the browser's install prompt so the admin can install the app
+// from a button on desktop (Chrome/Edge) and Android. iOS has no prompt API,
+// so we show the Share → Add to Home Screen instructions instead.
+const useInstallPrompt = (enabled) => {
+  const [installEvent, setInstallEvent] = useState(null);
+  const [installed, setInstalled] = useState(isRunningInstalled);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const onPrompt = (event) => {
+      event.preventDefault();
+      setInstallEvent(event);
+    };
+    const onInstalled = () => {
+      setInstalled(true);
+      setInstallEvent(null);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, [enabled]);
+
+  const promptInstall = async () => {
+    if (!installEvent) return false;
+    installEvent.prompt();
+    const choice = await installEvent.userChoice.catch(() => null);
+    setInstallEvent(null);
+    if (choice?.outcome === 'accepted') setInstalled(true);
+    return choice?.outcome === 'accepted';
+  };
+
+  return { canPrompt: Boolean(installEvent), installed, promptInstall };
+};
+
+export const AdminModal = ({ standalone = false }) => {
   const {
     products,
     categories,
@@ -39,6 +91,7 @@ export const AdminModal = () => {
     updateTicket,
     deleteTicket,
     toggleStock,
+    deductStock,
     addCategory,
     deleteCategory,
     updateCategoryImage,
@@ -99,8 +152,20 @@ export const AdminModal = () => {
   // Inline Quick Price Editing State
   const [inlinePriceEditId, setInlinePriceEditId] = useState(null);
   const [inlinePriceValue, setInlinePriceValue] = useState('');
+  const [showIosInstallHelp, setShowIosInstallHelp] = useState(false);
+  const { canPrompt, installed, promptInstall } = useInstallPrompt(standalone);
 
-  if (!isAdminOpen) return null;
+  if (!standalone && !isAdminOpen) return null;
+
+  const handleInstallClick = async () => {
+    if (canPrompt) {
+      await promptInstall();
+    } else if (isIosDevice()) {
+      setShowIosInstallHelp((visible) => !visible);
+    } else {
+      showNotification('Use your browser menu → "Install app" / "Add to Home screen" to install AMR Admin.', 'info');
+    }
+  };
 
   // Sign in with Firebase Authentication; ProductContext verifies the admins/{uid} record.
   const handleLogin = async (e) => {
@@ -299,11 +364,18 @@ export const AdminModal = () => {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/85 backdrop-blur-md overflow-hidden">
-      <div className="relative w-full max-w-6xl min-h-0 bg-slate-900 border border-cyan-500/30 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col h-[calc(100dvh-1rem)] sm:h-[90vh] overflow-hidden">
+    <div className={standalone
+      ? 'fixed inset-0 flex bg-slate-950 overflow-hidden'
+      : 'fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/85 backdrop-blur-md overflow-hidden'}>
+      <div className={standalone
+        ? 'relative w-full min-h-0 bg-slate-900 flex flex-col h-[100dvh] overflow-hidden'
+        : 'relative w-full max-w-6xl min-h-0 bg-slate-900 border border-cyan-500/30 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col h-[calc(100dvh-1rem)] sm:h-[90vh] overflow-hidden'}>
         
         {/* Header Bar */}
-        <div className="p-3 sm:p-5 border-b border-slate-800 bg-slate-950 flex items-center justify-between gap-2 shrink-0">
+        <div
+          className="p-3 sm:p-5 border-b border-slate-800 bg-slate-950 flex items-center justify-between gap-2 shrink-0"
+          style={standalone ? { paddingTop: 'max(0.75rem, env(safe-area-inset-top))' } : undefined}
+        >
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 flex items-center justify-center font-bold">
               <Package className="w-5 h-5" />
@@ -322,6 +394,29 @@ export const AdminModal = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {standalone && !installed && (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="p-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                title="Install AMR Admin on this device"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Install App</span>
+              </button>
+            )}
+            {!standalone && (
+              <a
+                href={ADMIN_APP_URL}
+                target="_blank"
+                rel="noopener"
+                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-300 hover:text-white border border-slate-800 text-xs flex items-center gap-1.5 transition-colors"
+                title="Open the installable AMR Admin app"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Admin App</span>
+              </a>
+            )}
             {isAdminAuthenticated && (
               <button
                 onClick={logoutAdmin}
@@ -332,15 +427,28 @@ export const AdminModal = () => {
                 <span className="hidden sm:inline">Lock Portal</span>
               </button>
             )}
-            <button
-              onClick={closeAdmin}
-              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 transition-colors"
-              aria-label="Close Admin Modal"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            {!standalone && (
+              <button
+                onClick={closeAdmin}
+                className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800 transition-colors"
+                aria-label="Close Admin Modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            )}
           </div>
         </div>
+
+        {standalone && showIosInstallHelp && !installed && (
+          <div className="px-4 py-3 bg-cyan-950/60 border-b border-cyan-500/30 text-xs text-cyan-100 flex items-start justify-between gap-3 shrink-0">
+            <p>
+              <strong>Install on iPhone / iPad:</strong> open this page in Safari, tap the <strong>Share</strong> button, then choose <strong>Add to Home Screen</strong>.
+            </p>
+            <button type="button" onClick={() => setShowIosInstallHelp(false)} aria-label="Hide install instructions" className="text-cyan-300 hover:text-white">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* Auth Barrier Screen */}
         {!isAdminAuthenticated ? (
@@ -1263,9 +1371,16 @@ export const AdminModal = () => {
                               <div className="mt-2">
                                 <label className="text-[10px] text-slate-400 mr-2" htmlFor={`order-status-${ord.orderId || idx}`}>Status</label>
                                 <select id={`order-status-${ord.orderId || idx}`} value={ord.status || 'Pending'} onChange={async (e) => {
+                                  const nextStatus = e.target.value;
                                   try {
-                                    await updateOrder(ord.id || ord.orderId || idx, { status: e.target.value });
-                                    showNotification('Order status saved to Firebase.', 'success');
+                                    // Reduce stock once, the first time an order is confirmed or delivered.
+                                    const shouldDeduct = nextStatus !== 'Pending' && ord.stockDeducted === false;
+                                    if (shouldDeduct) await deductStock(ord.items);
+                                    await updateOrder(ord.id || ord.orderId || idx, {
+                                      status: nextStatus,
+                                      ...(shouldDeduct ? { stockDeducted: true } : {})
+                                    });
+                                    showNotification(shouldDeduct ? 'Order confirmed and stock updated.' : 'Order status saved to Firebase.', 'success');
                                   } catch (error) {
                                     console.error('[AMR Computers] Order status update failed:', error?.code || error?.message || error);
                                     showNotification('Order status could not be saved to Firebase.', 'error');
