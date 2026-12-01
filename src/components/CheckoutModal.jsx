@@ -21,11 +21,15 @@ export const CheckoutModal = () => {
     isCheckoutOpen,
     closeCheckout,
     clearCart,
+    subtotal,
+    discountAmount,
+    discountPercent,
+    promoCode,
     total,
     formatPrice,
     showNotification
   } = useCart();
-  const { addOrder, deductStock } = useProducts();
+  const { addOrder } = useProducts();
 
   const [shippingData, setShippingData] = useState({
     fullName: '',
@@ -49,6 +53,14 @@ export const CheckoutModal = () => {
 
   if (!isCheckoutOpen) return null;
 
+  const isPickup = shippingData.deliveryType === 'store-pickup';
+
+  // Closing after a completed order resets the receipt so the next checkout starts fresh.
+  const handleClose = () => {
+    if (orderCompleted) setOrderCompleted(null);
+    closeCheckout();
+  };
+
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
 
@@ -57,8 +69,12 @@ export const CheckoutModal = () => {
       showNotification('Your cart is empty. Add products before placing an order.', 'error');
       return;
     }
-    if (!shippingData.fullName.trim() || !shippingData.phone.trim() || !shippingData.address.trim() || !shippingData.city.trim() || !shippingData.pincode.trim()) {
-      showNotification('Please fill in all required contact and delivery fields.', 'error');
+    if (!shippingData.fullName.trim() || !shippingData.phone.trim()) {
+      showNotification('Please enter your name and mobile number.', 'error');
+      return;
+    }
+    if (!isPickup && (!shippingData.address.trim() || !shippingData.city.trim() || !shippingData.pincode.trim())) {
+      showNotification('Please fill in your delivery address, city and PIN code.', 'error');
       return;
     }
 
@@ -67,19 +83,47 @@ export const CheckoutModal = () => {
       showNotification('Enter a valid 10-digit Indian mobile number.', 'error');
       return;
     }
-    if (!/^\d{6}$/.test(shippingData.pincode.trim())) {
+    if (!isPickup && !/^\d{6}$/.test(shippingData.pincode.trim())) {
       showNotification('Enter a valid 6-digit PIN code.', 'error');
       return;
     }
 
     // Timestamp plus random suffix avoids overwriting an existing order reference.
     const orderId = `AMR-ORD-${Date.now().toString().slice(-8)}${Math.floor(100 + Math.random() * 900)}`;
+    // Store only what the shop needs for each line item. Product records can carry
+    // large embedded images, which would push the order past Firestore's 1 MB limit.
+    const orderItems = cart.map((item) => ({
+      id: String(item.id),
+      name: String(item.name || ''),
+      price: Number(item.price) || 0,
+      quantity: Number(item.quantity) || 1,
+      ...(item.company ? { company: String(item.company) } : {}),
+      ...(item.category ? { category: String(item.category) } : {}),
+      ...(item.type ? { type: String(item.type) } : {}),
+      ...(Array.isArray(item.specsSummary) ? { specsSummary: item.specsSummary.map(String) } : {}),
+      ...(typeof item.image === 'string' && /^https?:\/\//.test(item.image) ? { image: item.image } : {})
+    }));
+
+    const trimmedShipping = Object.fromEntries(
+      Object.entries(shippingData).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
+    );
+    if (isPickup) {
+      trimmedShipping.address = trimmedShipping.address || 'In-store pickup';
+      trimmedShipping.city = trimmedShipping.city || 'Nellore';
+    }
+
     const completedOrder = {
       orderId,
-      items: [...cart],
+      items: orderItems,
+      subtotal,
+      discountPercent,
+      discountAmount,
+      ...(promoCode ? { promoCode } : {}),
       total,
-      shipping: { ...shippingData },
+      shipping: trimmedShipping,
       status: 'Pending',
+      stockDeducted: false,
+      createdAt: new Date().toISOString(),
       date: new Date().toLocaleDateString('en-IN', {
         day: 'numeric',
         month: 'short',
@@ -90,10 +134,11 @@ export const CheckoutModal = () => {
     setIsSavingOrder(true);
     try {
       await addOrder(completedOrder);
+      // Stock is reduced by the admin when the order is confirmed; customers
+      // are not allowed to write product records.
       setOrderCompleted(completedOrder);
-      await deductStock(completedOrder.items);
       clearCart();
-      showNotification(`Order saved to Firebase! Reference #${orderId}`, 'success');
+      showNotification(`Order placed! Reference #${orderId}`, 'success');
     } catch (error) {
       console.error('[AMR Computers] Order save failed:', error?.code || error?.message || error);
       showNotification('Order could not be saved. Your cart is unchanged; please try again.', 'error');
@@ -104,12 +149,26 @@ export const CheckoutModal = () => {
 
   const shareOrderWhatsApp = () => {
     if (!orderCompleted) return;
-    const itemsList = orderCompleted.items
-      .map((i) => `• ${i.quantity}x ${i.name}`)
-      .join('%0A');
+    const { shipping } = orderCompleted;
+    const pickup = shipping.deliveryType === 'store-pickup';
+    const lines = [
+      'Hello AMR Computers! I placed an order on your website:',
+      '',
+      `*Order ID:* ${orderCompleted.orderId}`,
+      `*Customer:* ${shipping.fullName}`,
+      `*Phone:* ${shipping.phone}`,
+      `*Delivery Type:* ${pickup ? 'In-store pickup' : 'Courier delivery'}`,
+      ...(pickup ? [] : [`*Address:* ${shipping.address}, ${shipping.city}${shipping.state ? `, ${shipping.state}` : ''} - ${shipping.pincode}`]),
+      `*Payment Mode:* ${shipping.paymentMethod.toUpperCase()}`,
+      '',
+      '*Items:*',
+      ...orderCompleted.items.map((i) => `• ${i.quantity}x ${i.name}`),
+      '',
+      ...(orderCompleted.discountAmount ? [`*Discount:* -${formatPrice(orderCompleted.discountAmount)}${orderCompleted.promoCode ? ` (${orderCompleted.promoCode})` : ''}`] : []),
+      `*Total Amount:* ${formatPrice(orderCompleted.total)}`
+    ];
+    window.open(`https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
 
-    const msg = `Hello AMR Computers! I placed an order on your website:%0A%0A*Order ID:* ${orderCompleted.orderId}%0A*Customer:* ${orderCompleted.shipping.fullName}%0A*Phone:* ${orderCompleted.shipping.phone}%0A*Delivery Type:* ${orderCompleted.shipping.deliveryType}%0A*Address:* ${orderCompleted.shipping.address}, ${orderCompleted.shipping.city} - ${orderCompleted.shipping.pincode}%0A*Payment Mode:* ${orderCompleted.shipping.paymentMethod.toUpperCase()}%0A%0A*Items:*%0A${itemsList}%0A%0A*Total Amount:* ${formatPrice(orderCompleted.total)}`;
-    window.open(`https://wa.me/${STORE_INFO.whatsappNumber}?text=${msg}`, '_blank');
   };
 
   return (
@@ -125,7 +184,7 @@ export const CheckoutModal = () => {
             </h2>
           </div>
           <button
-            onClick={closeCheckout}
+            onClick={handleClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             aria-label="Close checkout modal"
           >
@@ -183,6 +242,13 @@ export const CheckoutModal = () => {
                   ))}
                 </div>
 
+                {orderCompleted.discountAmount > 0 && (
+                  <div className="flex justify-between text-xs text-emerald-400">
+                    <span>Discount{orderCompleted.promoCode ? ` (${orderCompleted.promoCode})` : ''}</span>
+                    <span className="font-mono">-{formatPrice(orderCompleted.discountAmount)}</span>
+                  </div>
+                )}
+
                 <div className="border-t border-slate-800 pt-3 flex justify-between items-baseline">
                   <span className="text-xs font-bold text-slate-300">Order Total (not charged online):</span>
                   <span className="text-xl font-extrabold text-cyan-400 font-mono">
@@ -195,7 +261,11 @@ export const CheckoutModal = () => {
                     <span className="text-slate-500">Recipient:</span> {orderCompleted.shipping.fullName} ({orderCompleted.shipping.phone})
                   </div>
                   <div>
-                    <span className="text-slate-500">Shipping To:</span> {orderCompleted.shipping.address}, {orderCompleted.shipping.city} - {orderCompleted.shipping.pincode}
+                    {orderCompleted.shipping.deliveryType === 'store-pickup' ? (
+                      <><span className="text-slate-500">Collection:</span> In-store pickup at AMR Computers, Nellore</>
+                    ) : (
+                      <><span className="text-slate-500">Shipping To:</span> {orderCompleted.shipping.address}, {orderCompleted.shipping.city} - {orderCompleted.shipping.pincode}</>
+                    )}
                   </div>
                   <div>
                     <span className="text-slate-500">Payment:</span> {orderCompleted.shipping.paymentMethod.toUpperCase()}
@@ -214,10 +284,7 @@ export const CheckoutModal = () => {
                 </button>
 
                 <button
-                  onClick={() => {
-                    setOrderCompleted(null);
-                    closeCheckout();
-                  }}
+                  onClick={handleClose}
                   className="w-full sm:w-auto px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
                 >
                   Back to Store
@@ -278,7 +345,7 @@ export const CheckoutModal = () => {
               {/* Shipping Address Details */}
               <div className="space-y-3">
                 <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Contact & Shipping Information
+                  {isPickup ? 'Contact Information' : 'Contact & Shipping Information'}
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -328,6 +395,12 @@ export const CheckoutModal = () => {
                   </div>
                 </div>
 
+                {isPickup ? (
+                  <p className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-400">
+                    Collect your order from <span className="text-slate-200 font-semibold">AMR Computers, Nellore</span>. We will call or WhatsApp you when it is ready for pickup.
+                  </p>
+                ) : (
+                <>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                     Street Address & Landmark *
@@ -383,11 +456,15 @@ export const CheckoutModal = () => {
                       value={shippingData.pincode}
                       onChange={handleChange}
                       placeholder="524001"
+                      inputMode="numeric"
+                      maxLength={6}
                       required
                       className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
                     />
                   </div>
                 </div>
+                </>
+                )}
               </div>
 
               {/* Payment Methods */}
@@ -474,6 +551,9 @@ export const CheckoutModal = () => {
               {/* Order Final Summary */}
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
                 <div>
+                  {discountAmount > 0 && (
+                    <span className="text-[11px] text-emerald-400 block">Includes {discountPercent}% discount (-{formatPrice(discountAmount)})</span>
+                  )}
                   <span className="text-xs text-slate-400 block">Order total (no online charge):</span>
                   <span className="text-2xl font-extrabold text-cyan-400 font-mono">
                     {formatPrice(total)}

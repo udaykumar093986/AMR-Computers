@@ -313,7 +313,8 @@ export const ProductProvider = ({ children }) => {
     for (const item of itemsToDeduct) {
       const current = products.find((product) => product.id === item.id);
       if (current) {
-        const remaining = Math.max(0, (Number(current.stockQuantity) || 5) - (Number(item.quantity) || 1));
+        const currentStock = Number.isFinite(Number(current.stockQuantity)) ? Number(current.stockQuantity) : 5;
+        const remaining = Math.max(0, currentStock - (Number(item.quantity) || 1));
         await updateProduct(current.id, { stockQuantity: remaining, inStock: remaining > 0 });
       }
     }
