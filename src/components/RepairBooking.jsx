@@ -284,7 +284,7 @@ export const RepairBooking = () => {
                     </div>
                   </div>
 
-                  <div className="grid min-w-0 grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1.6fr_1fr] gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                         Device Type
@@ -303,7 +303,7 @@ export const RepairBooking = () => {
                       </select>
                     </div>
 
-                    <div>
+                    <div className="sm:col-span-2 lg:col-span-1 min-w-0">
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                         Service Requested
                       </label>

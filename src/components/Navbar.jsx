@@ -56,7 +56,7 @@ export const Navbar = ({ onToggleSearch }) => {
                   <span className="font-bold text-xs sm:text-xl tracking-wide bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">COMPUTERS</span>
                 </div>
                 <p className="text-[8px] sm:text-[10px] text-slate-400 tracking-widest uppercase font-semibold">
-                  Custom Rigs & Tech Studio
+                  Computer Parts &amp; Repairs
                 </p>
               </div>
             </a>

@@ -183,7 +183,7 @@ export const ContactSection = () => {
               </div>
 
               <div className="text-[11px] text-slate-400 flex items-center justify-between px-1">
-                <span>📍 Sesha Sai Tower, GNT Road, Nellore</span>
+                <span>📍 Seshasai Towers, GNT Road, Nellore</span>
                 <a
                   href={STORE_INFO.maps.url}
                   target="_blank"

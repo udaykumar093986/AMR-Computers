@@ -86,6 +86,84 @@ body select option {
 }
 
 
+/* Light-theme coverage for the remaining dark utility classes.
+   Without these, some panels rendered as dull grey/teal boxes with
+   low-contrast text (checkout selections, empty states, badges, toasts). */
+body [class~="bg-slate-900/50"],
+body [class~="bg-slate-900/40"],
+body [class~="bg-slate-900/95"],
+body [class~="bg-slate-950/70"],
+body [class~="bg-slate-950/60"],
+body [class~="bg-slate-950/40"] {
+  background-color: #ffffff !important;
+}
+
+body [class~="bg-cyan-950"],
+body [class~="bg-cyan-950/80"],
+body [class~="bg-cyan-950/70"],
+body [class~="bg-cyan-950/60"],
+body [class~="bg-cyan-950/40"],
+body [class~="bg-cyan-950/20"] {
+  background-color: #ecfeff !important;
+}
+
+body [class~="bg-emerald-950"],
+body [class~="bg-emerald-950/90"],
+body [class~="bg-emerald-950/40"],
+body [class~="bg-emerald-950/30"] {
+  background-color: #ecfdf5 !important;
+}
+
+body [class~="bg-rose-950"],
+body [class~="bg-rose-950/90"],
+body [class~="bg-rose-950/60"],
+body [class~="bg-rose-950/40"] {
+  background-color: #fff1f2 !important;
+}
+
+body [class~="bg-amber-950/60"],
+body [class~="bg-amber-950/40"],
+body [class~="bg-amber-950/30"] {
+  background-color: #fffbeb !important;
+}
+
+body [class~="hover:bg-cyan-950"]:hover {
+  background-color: #cffafe !important;
+}
+
+body [class~="hover:bg-rose-950"]:hover {
+  background-color: #ffe4e6 !important;
+}
+
+/* Bright accent text (cyan/emerald/rose/amber 200-400) is unreadable on white. */
+body [class~="text-cyan-300"],
+body [class~="text-cyan-400"] {
+  color: #0e7490 !important;
+}
+
+body [class~="text-emerald-200"],
+body [class~="text-emerald-300"],
+body [class~="text-emerald-400"] {
+  color: #047857 !important;
+}
+
+body [class~="text-rose-200"],
+body [class~="text-rose-300"],
+body [class~="text-rose-400"] {
+  color: #be123c !important;
+}
+
+body [class~="text-amber-300"],
+body [class~="text-amber-400"] {
+  color: #b45309 !important;
+}
+
+body [class~="border-slate-900"] {
+  border-color: #e2e8f0 !important;
+}
+
+
+
 /* Product catalog refinements: bright cards, clearer type, and calm blue accents. */
 #shop {
   background: #f8fafc !important;
