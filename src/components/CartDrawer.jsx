@@ -90,7 +90,7 @@ export const CartDrawer = () => {
               <div>
                 <h3 className="text-base font-bold text-white">Your cart is currently empty</h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-xs">
-                  Discover our custom gaming rigs, laptops, and ultra-fast components to start building your dream setup.
+                  Browse our computer parts, accessories, printers and networking products to get started.
                 </p>
               </div>
               <button

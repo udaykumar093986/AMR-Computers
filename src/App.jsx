@@ -9,6 +9,7 @@ import { AboutPage } from './components/AboutPage';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { ToastNotification } from './components/ToastNotification';
+import { Footer } from './components/Footer';
 import { useCart } from './context/useCart';
 
 const getPageFromHash = () => {
@@ -98,6 +99,7 @@ export function AppContent() {
         {page === 'contact' ? <ContactSection /> : null}
         {page === 'products' ? <ProductCatalog searchTerm={searchTerm} setSearchTerm={setSearchTerm} isSearchOpen={isSearchOpen} /> : null}
       </main>
+      <Footer />
       <CartDrawer />
       <CheckoutModal />
     </div>
