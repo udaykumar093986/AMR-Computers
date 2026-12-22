@@ -22,7 +22,10 @@ import {
   Eye,
   EyeOff,
   Upload,
-  Download
+  Download,
+  MessageSquare,
+  Phone,
+  Mail
 } from 'lucide-react';
 
 const isRunningInstalled = () =>
@@ -92,6 +95,11 @@ export const AdminModal = ({ standalone = false }) => {
     addCategory,
     deleteCategory,
     updateCategoryImage,
+    renameCategory,
+    messages,
+    messagesError,
+    updateMessage,
+    deleteMessage,
     resetToDefaults,
     isAdminOpen,
     closeAdmin,
@@ -145,6 +153,10 @@ export const AdminModal = ({ standalone = false }) => {
   // New Category Form State
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryImage, setNewCategoryImage] = useState('');
+
+  // Inline category rename: { id, name } while editing
+  const [renamingCategory, setRenamingCategory] = useState(null);
+  const [isRenaming, setIsRenaming] = useState(false);
 
   // Inline Quick Price Editing State
   const [inlinePriceEditId, setInlinePriceEditId] = useState(null);
@@ -341,6 +353,39 @@ export const AdminModal = ({ standalone = false }) => {
       showNotification('Category was not saved to Firebase. Check Firestore permissions and try again.', 'error');
     }
   };
+
+  const handleRenameCategory = async (e) => {
+    e.preventDefault();
+    if (!renamingCategory || isRenaming) return;
+    const { id } = renamingCategory;
+    const name = renamingCategory.name.trim();
+    const current = categories.find((category) => category.id === id);
+    if (!name) {
+      showNotification('Enter a category name.', 'error');
+      return;
+    }
+    if (name === current?.name) {
+      setRenamingCategory(null);
+      return;
+    }
+    if (categories.some((category) => category.id !== id && String(category.name).trim().toLowerCase() === name.toLowerCase())) {
+      showNotification(`A category named "${name}" already exists.`, 'error');
+      return;
+    }
+    setIsRenaming(true);
+    try {
+      await renameCategory(id, name);
+      showNotification(`Category renamed to "${name}".`, 'success');
+      setRenamingCategory(null);
+    } catch (error) {
+      console.error('[AMR Computers] Category rename failed:', error?.code || error?.message || error);
+      showNotification('Category could not be renamed in Firebase. Please try again.', 'error');
+    } finally {
+      setIsRenaming(false);
+    }
+  };
+
+  const newMessageCount = messages.filter((message) => message.status !== 'Replied').length;
 
   // Filter products defensively: Firestore documents may omit optional fields.
   const safeProducts = Array.isArray(products) ? products.filter(Boolean) : [];
@@ -619,6 +664,21 @@ export const AdminModal = ({ standalone = false }) => {
                 >
                   <Wrench className="w-4 h-4 shrink-0" />
                   <span className="whitespace-nowrap">Repairs ({tickets.length})</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('messages');
+                    setEditingProduct(null);
+                  }}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold w-auto md:w-full shrink-0 transition-all ${
+                    activeTab === 'messages'
+                      ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-md font-bold'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                  }`}
+                >
+                  <MessageSquare className="w-4 h-4 shrink-0" />
+                  <span className="whitespace-nowrap">Messages ({newMessageCount > 0 ? `${newMessageCount} new` : messages.length})</span>
                 </button>
               </div>
 
@@ -1266,9 +1326,9 @@ export const AdminModal = ({ standalone = false }) => {
                       return (
                         <div
                           key={cat.id}
-                          className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between"
+                          className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3"
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex flex-1 items-center gap-3 min-w-0">
                             <label className="relative flex h-12 w-16 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-slate-700 bg-slate-900 text-slate-500 hover:border-cyan-500 hover:text-cyan-400" title={cat.image ? `Change ${cat.name} image` : `Upload ${cat.name} image`}>
                               {cat.image ? <img src={cat.image} alt={cat.name} className="h-full w-full object-cover" /> : <Upload className="h-4 w-4" />}
                               <input
@@ -1291,13 +1351,46 @@ export const AdminModal = ({ standalone = false }) => {
                                 }}
                               />
                             </label>
+                            {renamingCategory?.id === cat.id ? (
+                              <form onSubmit={handleRenameCategory} className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  required
+                                  maxLength={60}
+                                  aria-label={`New name for ${cat.name}`}
+                                  value={renamingCategory.name}
+                                  onChange={(e) => setRenamingCategory({ id: cat.id, name: e.target.value })}
+                                  onKeyDown={(e) => { if (e.key === 'Escape') setRenamingCategory(null); }}
+                                  disabled={isRenaming}
+                                  className="flex-1 min-w-32 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
+                                />
+                                <button type="submit" disabled={isRenaming} className="px-3 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 text-xs font-bold">
+                                  {isRenaming ? 'Saving…' : 'Save'}
+                                </button>
+                                <button type="button" disabled={isRenaming} onClick={() => setRenamingCategory(null)} className="px-3 py-2 rounded-lg border border-slate-700 text-slate-300 text-xs font-semibold">
+                                  Cancel
+                                </button>
+                              </form>
+                            ) : (
                             <div className="min-w-0"><span className="text-xs font-bold text-white">{cat.name}</span>
                             <span className="text-[11px] text-slate-500 ml-2 font-mono">
                               id: {cat.id} • ({count} products)
                             </span></div>
+                            )}
                           </div>
 
-                          {cat.id !== 'all' && (
+                          {cat.id !== 'all' && renamingCategory?.id !== cat.id && (
+                            <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setRenamingCategory({ id: cat.id, name: cat.name })}
+                              disabled={isRenaming}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-700 text-cyan-400 text-xs font-semibold"
+                              aria-label={`Rename ${cat.name}`}
+                            >
+                              <Edit2 className="w-3.5 h-3.5" /> Rename
+                            </button>
                             <button
                               onClick={() => {
                                 if (window.confirm(`Delete category "${cat.name}" from Firebase? Products assigned to this category will not be deleted.`)) {
@@ -1314,6 +1407,7 @@ export const AdminModal = ({ standalone = false }) => {
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
+                            </div>
                           )}
                         </div>
                       );
@@ -1509,6 +1603,107 @@ export const AdminModal = ({ standalone = false }) => {
                           )}
                         </div>
                       ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 7: CONTACT FORM MESSAGES */}
+              {activeTab === 'messages' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-800">
+                    <h3 className="text-sm font-bold text-white">Customer Messages ({messages.length})</h3>
+                    <span className="text-[11px] text-slate-400">Sent from the Contact page</span>
+                  </div>
+
+                  {messagesError ? (
+                    <div role="alert" className="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-300">
+                      {messagesError === 'permission-denied'
+                        ? 'Firebase is blocking access to messages. Add the contactMessages rule in Firebase Console → Firestore Database → Rules, then reload this app.'
+                        : 'Messages could not be loaded. Check your connection and reload this app.'}
+                    </div>
+                  ) : messages.length === 0 ? (
+                    <div className="text-center py-16 bg-slate-950 rounded-2xl border border-slate-800">
+                      <MessageSquare className="w-10 h-10 text-slate-600 mx-auto mb-2" />
+                      <h4 className="text-sm font-bold text-white">No messages yet</h4>
+                      <p className="text-xs text-slate-400 mt-1">Messages from the Contact page will show here.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {messages.map((message) => {
+                        const digits = String(message.phone || '').replace(/\D/g, '').replace(/^0+/, '');
+                        const whatsappNumber = digits.length === 10 ? `91${digits}` : digits;
+                        const sentAt = message.createdAt ? new Date(message.createdAt) : null;
+                        return (
+                          <div key={message.id} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-xs">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <span className="text-sm font-bold text-white break-words">{message.name}</span>
+                                <p className="text-slate-400 mt-0.5">
+                                  {message.subject}
+                                  {sentAt && !Number.isNaN(sentAt.getTime()) && ` • ${sentAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <select
+                                  aria-label={`Status of message from ${message.name}`}
+                                  value={message.status === 'Replied' ? 'Replied' : 'New'}
+                                  onChange={async (e) => {
+                                    try {
+                                      await updateMessage(message.id, { status: e.target.value });
+                                      showNotification('Message status saved.', 'success');
+                                    } catch (error) {
+                                      console.error('[AMR Computers] Message status update failed:', error?.code || error?.message || error);
+                                      showNotification('Message status could not be saved.', 'error');
+                                    }
+                                  }}
+                                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                                >
+                                  <option value="New">New</option>
+                                  <option value="Replied">Replied</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (!window.confirm(`Delete the message from ${message.name}? This cannot be undone.`)) return;
+                                    try {
+                                      await deleteMessage(message.id);
+                                      showNotification('Message deleted.', 'success');
+                                    } catch (error) {
+                                      console.error('[AMR Computers] Message delete failed:', error?.code || error?.message || error);
+                                      showNotification('Message could not be deleted.', 'error');
+                                    }
+                                  }}
+                                  className="p-2 rounded-lg border border-rose-500/30 text-rose-400 hover:bg-rose-500/10"
+                                  aria-label={`Delete message from ${message.name}`}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <p className="text-slate-300 whitespace-pre-wrap break-words">{message.message}</p>
+
+                            <div className="flex flex-wrap gap-2">
+                              {digits && (
+                                <>
+                                  <a href={`tel:${message.phone}`} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-cyan-400 font-semibold">
+                                    <Phone className="w-3.5 h-3.5" /> {message.phone}
+                                  </a>
+                                  <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-500/40 text-emerald-400 font-semibold">
+                                    <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
+                                  </a>
+                                </>
+                              )}
+                              {message.email && (
+                                <a href={`mailto:${message.email}`} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 text-cyan-400 font-semibold break-all">
+                                  <Mail className="w-3.5 h-3.5 shrink-0" /> {message.email}
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

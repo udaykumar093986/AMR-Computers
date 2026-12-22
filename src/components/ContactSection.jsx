@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useCart } from '../context/useCart';
+import { useProducts } from '../context/useProducts';
 import { STORE_INFO } from '../data/storeInfo';
 import {
   MapPin,
@@ -17,6 +18,7 @@ import {
 
 export const ContactSection = () => {
   const { showNotification } = useCart();
+  const { addMessage } = useProducts();
   const [inquiry, setInquiry] = useState({
     name: '',
     email: '',
@@ -25,15 +27,60 @@ export const ContactSection = () => {
     message: ''
   });
   const [submitted, setSubmitted] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [sendFailed, setSendFailed] = useState(false);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!inquiry.name || !inquiry.message) {
+  const getTrimmedInquiry = () =>
+    Object.fromEntries(Object.entries(inquiry).map(([key, value]) => [key, value.trim()]));
+
+  const validateInquiry = () => {
+    const details = getTrimmedInquiry();
+    if (!details.name || !details.message) {
       showNotification('Please fill in your name and message', 'error');
+      return null;
+    }
+    return details;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isSending) return;
+    const details = validateInquiry();
+    if (!details) return;
+    if (!details.phone && !details.email) {
+      showNotification('Please add a phone number or email so we can reply to you', 'error');
       return;
     }
-    setSubmitted(true);
-    showNotification('Thank you! Your message has been sent to AMR Computers.', 'success');
+
+    setIsSending(true);
+    setSendFailed(false);
+    try {
+      await addMessage(details);
+      // Only confirm once the message has actually been saved.
+      setSubmitted(true);
+      showNotification('Thank you! Your message has been sent to AMR Computers.', 'success');
+    } catch (error) {
+      console.error('[AMR Computers] Contact message save failed:', error?.code || error?.message || error);
+      setSendFailed(true);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const sendOnWhatsApp = () => {
+    const details = validateInquiry();
+    if (!details) return;
+    const text = [
+      'Hello AMR Computers! I have an enquiry from your website:',
+      '',
+      `*Name:* ${details.name}`,
+      ...(details.phone ? [`*Phone:* ${details.phone}`] : []),
+      ...(details.email ? [`*Email:* ${details.email}`] : []),
+      `*Subject:* ${details.subject}`,
+      '',
+      details.message
+    ].join('\n');
+    window.open(`https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
 
   const whatsappInquiryUrl = `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encodeURIComponent(
@@ -233,6 +280,7 @@ export const ContactSection = () => {
                       <input
                         type="text"
                         required
+                        maxLength={100}
                         value={inquiry.name}
                         onChange={(e) => setInquiry({ ...inquiry, name: e.target.value })}
                         placeholder="John Doe"
@@ -246,6 +294,7 @@ export const ContactSection = () => {
                       </label>
                       <input
                         type="tel"
+                        maxLength={20}
                         value={inquiry.phone}
                         onChange={(e) => setInquiry({ ...inquiry, phone: e.target.value })}
                         placeholder="e.g. +91 97007 68383"
@@ -260,6 +309,7 @@ export const ContactSection = () => {
                     </label>
                     <input
                       type="email"
+                      maxLength={200}
                       value={inquiry.email}
                       onChange={(e) => setInquiry({ ...inquiry, email: e.target.value })}
                       placeholder="john@example.com"
@@ -276,6 +326,7 @@ export const ContactSection = () => {
                       onChange={(e) => setInquiry({ ...inquiry, subject: e.target.value })}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
                     >
+                      <option value="General Inquiry / Quote Request">General Inquiry / Quote Request</option>
                       <option value="Custom Gaming PC Build Quote">Custom Gaming PC Build Quote</option>
                       <option value="Enterprise / Studio Workstations">Enterprise / Studio Workstations</option>
                       <option value="Laptop or Motherboard Chip Repair">Laptop or Motherboard Chip Repair</option>
@@ -291,6 +342,7 @@ export const ContactSection = () => {
                     <textarea
                       required
                       rows={4}
+                      maxLength={2000}
                       value={inquiry.message}
                       onChange={(e) => setInquiry({ ...inquiry, message: e.target.value })}
                       placeholder="Please mention your budget, target games/applications (e.g. 4K Video editing, Cyberpunk, AutoCAD), or hardware symptoms..."
@@ -298,12 +350,28 @@ export const ContactSection = () => {
                     />
                   </div>
 
+                  {sendFailed && (
+                    <div role="alert" className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-300">
+                      We couldn’t confirm that your message was sent. Your text is still here. Please try again, or use the WhatsApp button below.
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20"
+                    disabled={isSending}
+                    className="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-60 disabled:cursor-not-allowed text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20"
                   >
                     <Send className="w-4 h-4" />
-                    <span>Submit Tech Inquiry</span>
+                    <span>{isSending ? 'Sending…' : 'Send Message'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={sendOnWhatsApp}
+                    className="w-full py-3 rounded-xl border border-emerald-500/40 bg-emerald-950/30 text-emerald-400 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2"
+                  >
+                    <MessageSquare className="w-4 h-4" />
+                    <span>Send on WhatsApp instead</span>
                   </button>
                 </form>
               )}

@@ -44,6 +44,8 @@ export const ProductProvider = ({ children }) => {
   // Legacy localStorage values are read only by the authenticated migration listeners below.
   const [orders, setOrders] = useState([]);
   const [tickets, setTickets] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [messagesError, setMessagesError] = useState('');
 
   const migratedOrdersRef = useRef(false);
   const migratedTicketsRef = useRef(false);
@@ -174,6 +176,30 @@ export const ProductProvider = ({ children }) => {
       (error) => console.warn('[AMR Computers] Repair bookings subscription failed:', error?.code || error?.message || error)
     );
     return () => unsubscribe();
+  }, [isAdminAuthenticated]);
+
+  // Contact form messages: customers can only create them; only admins can read them.
+  useEffect(() => {
+    if (!db || !isAdminAuthenticated) return undefined;
+    const unsubscribe = onSnapshot(
+      collection(db, 'contactMessages'),
+      (snapshot) => {
+        setMessagesError('');
+        setMessages(
+          snapshot.docs
+            .map((d) => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+        );
+      },
+      (error) => {
+        console.warn('[AMR Computers] Contact messages subscription failed:', error?.code || error?.message || error);
+        setMessagesError(error?.code || 'unknown');
+      }
+    );
+    return () => {
+      unsubscribe();
+      setMessages([]);
+    };
   }, [isAdminAuthenticated]);
 
   useEffect(() => {
@@ -369,6 +395,64 @@ export const ProductProvider = ({ children }) => {
     setCategories((prev) => prev.map((category) => category.id === id ? { ...category, image } : category));
   };
 
+  // The category id stays the same, so products and links keep working.
+  // Products also store a copy of the category name, which is updated with it.
+  const renameCategory = async (id, name) => {
+    const newName = String(name || '').trim();
+    if (!db) throw new Error('Firebase is not configured. Category was not renamed.');
+    if (!id || id === 'all' || !newName) throw new Error('This category cannot be renamed.');
+    const current = categories.find((category) => category.id === id);
+    const normalize = (value) => String(value || '').trim().toLowerCase();
+    const oldName = normalize(current?.name);
+    const affected = products.filter((product) =>
+      product.category === id ||
+      (oldName && (normalize(product.category) === oldName || normalize(product.categoryName) === oldName))
+    );
+
+    let batch = writeBatch(db);
+    batch.update(doc(db, 'categories', id), { name: newName });
+    for (let index = 0; index < affected.length; index += 1) {
+      if (index > 0 && index % 450 === 0) {
+        await batch.commit();
+        batch = writeBatch(db);
+      }
+      batch.update(doc(db, 'products', affected[index].id), { category: id, categoryName: newName });
+    }
+    await batch.commit();
+    setCategories((prev) => prev.map((category) => category.id === id ? { ...category, name: newName } : category));
+  };
+
+  const addMessage = async (message) => {
+    if (!db) throw new Error('Firebase is unavailable. Message was not saved.');
+    // Firestore waits indefinitely while offline, so stop waiting and let the form offer WhatsApp.
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('MESSAGE_TIMEOUT')), 12000);
+    });
+    try {
+      await Promise.race([
+        addDoc(collection(db, 'contactMessages'), {
+          ...message,
+          status: 'New',
+          createdAt: new Date().toISOString()
+        }),
+        timeout
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const updateMessage = async (id, data) => {
+    if (!db) throw new Error('Firebase is unavailable. Message was not updated.');
+    await updateDoc(doc(db, 'contactMessages', id), data);
+  };
+
+  const deleteMessage = async (id) => {
+    if (!db) throw new Error('Firebase is unavailable. Message was not deleted.');
+    await deleteDoc(doc(db, 'contactMessages', id));
+  };
+
   const addOrder = async (order) => {
     if (!db) throw new Error('Firebase is unavailable. Order was not saved.');
     const id = String(order.orderId || `order-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, '-');
@@ -458,9 +542,10 @@ export const ProductProvider = ({ children }) => {
   };
 
   const contextValue = {
-    products, categories, orders, tickets,
+    products, categories, orders, tickets, messages, messagesError,
     addProduct, bulkAddProducts, updateProduct, deleteProduct, deleteAllProducts, toggleStock, deductStock,
-    addCategory, deleteCategory, updateCategoryImage, addOrder, updateOrder, deleteOrder,
+    addCategory, deleteCategory, updateCategoryImage, renameCategory,
+    addMessage, updateMessage, deleteMessage, addOrder, updateOrder, deleteOrder,
     addTicket, updateTicket, deleteTicket, resetToDefaults,
     isAdminOpen, openAdmin, closeAdmin,
     isAdminAuthenticated, authLoading, authUser, loginAdmin, logoutAdmin
